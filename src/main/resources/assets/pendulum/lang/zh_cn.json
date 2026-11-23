@@ -81,6 +81,6 @@
   "pendulum.config.allow_attack.tooltip": "允许脚本攻击实体。",
   "pendulum.title.script_running": "脚本运行中",
   "pendulum.title.mcp_shared": "已与智能体共享",
-  "pendulum.config.raise_window": "Bring Game Window to Front",
-  "pendulum.config.raise_window.tooltip": "When loading finishes, move the game window in front of other windows without taking focus. Clicking another window puts that one in front again."
+  "pendulum.config.raise_window": "将游戏窗口移到前方",
+  "pendulum.config.raise_window.tooltip": "加载完成时，将游戏窗口移到其他窗口前方，但不获取焦点。点击其他窗口后，那个窗口会重新回到前方。"
 }
