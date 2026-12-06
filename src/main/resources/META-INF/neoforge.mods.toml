@@ -39,3 +39,6 @@ side = "BOTH"
 
 [[mixin]]
 config="${mod_id}.mixins.json"
+
+[[mixin]]
+config="${mod_id}.input.mixins.json"

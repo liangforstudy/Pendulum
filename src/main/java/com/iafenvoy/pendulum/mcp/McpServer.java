@@ -7,6 +7,7 @@ import com.google.gson.JsonPrimitive;
 import com.iafenvoy.pendulum.script.BaritoneHelper;
 import com.iafenvoy.pendulum.script.ScriptEngine;
 import com.iafenvoy.pendulum.util.ScreenInputHelper;
+import com.iafenvoy.pendulum.util.VirtualKeys;
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.Minecraft;
@@ -154,6 +155,9 @@ public final class McpServer {
             }
         } catch (IOException e) {
             // Client disconnected
+        } finally {
+            // Never leave Shift/Ctrl/... held for the player after an agent goes away.
+            if (!VirtualKeys.isEmpty()) ScreenInputHelper.releaseAllKeys();
         }
     }
 
@@ -304,6 +308,13 @@ public final class McpServer {
                         jsonProperty("clicks", "integer", I18n.get("pendulum.mcp.tool.scroll.param.clicks")),
                         jsonProperty("x", "integer", I18n.get("pendulum.mcp.tool.scroll.param.x"), false),
                         jsonProperty("y", "integer", I18n.get("pendulum.mcp.tool.scroll.param.y"), false))));
+
+        tools.add(makeTool("simulate/holdKey",
+                I18n.get("pendulum.mcp.tool.hold_key"),
+                jsonSchema("object",
+                        jsonProperty("key", "string", I18n.get("pendulum.mcp.tool.hold_key.param.key")),
+                        jsonProperty("state", "string", I18n.get("pendulum.mcp.tool.hold_key.param.state")),
+                        jsonProperty("seconds", "number", I18n.get("pendulum.mcp.tool.hold_key.param.seconds"), false))));
 
         tools.add(makeTool("simulate/hotkey",
                 I18n.get("pendulum.mcp.tool.hotkey"),
@@ -578,6 +589,35 @@ public final class McpServer {
                         log.append(token).append(times > 1 ? "*" + times : "").append(' ');
                     }
                     content.add(textContent("{\"pressed\":" + pressed + ",\"sequence\":\"" + log.toString().trim() + "\"}"));
+                    break;
+                }
+                case "simulate/holdKey": {
+                    String key = arguments.has("key") ? arguments.get("key").getAsString().trim() : "";
+                    String state = arguments.has("state") ? arguments.get("state").getAsString().trim().toLowerCase() : "down";
+                    float seconds = arguments.has("seconds") ? Math.max(0f, Math.min(60f, arguments.get("seconds").getAsFloat())) : 0f;
+                    if (key.equalsIgnoreCase("all")) {
+                        int n = ScreenInputHelper.releaseAllKeys();
+                        content.add(textContent("{\"released\":" + n + ",\"held\":" + VirtualKeys.held() + "}"));
+                        break;
+                    }
+                    int code = ScreenInputHelper.keyCode(key);
+                    if (code < 0) {
+                        content.add(textContent("Error: unknown key '" + key + "'."));
+                        break;
+                    }
+                    if (!state.equals("down") && !state.equals("up")) {
+                        content.add(textContent("Error: 'state' must be 'down' or 'up'."));
+                        break;
+                    }
+                    if (state.equals("up")) {
+                        ScreenInputHelper.injectKey(key, 0);
+                    } else if (seconds > 0) {
+                        ScreenInputHelper.pressKey(key, seconds);
+                    } else {
+                        ScreenInputHelper.injectKey(key, 1);
+                    }
+                    content.add(textContent("{\"key\":\"" + key + "\",\"state\":\"" + (state.equals("down") && seconds > 0 ? "pressed for " + seconds + "s" : state)
+                            + "\",\"held\":" + VirtualKeys.held() + "}"));
                     break;
                 }
                 case "simulate/hotkey": {

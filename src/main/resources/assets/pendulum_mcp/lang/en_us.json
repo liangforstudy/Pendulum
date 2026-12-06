@@ -57,5 +57,9 @@
   "pendulum.mcp.tool.press_key.param.times": "Optional: press the key this many times (1-200) in one call.",
   "pendulum.mcp.tool.key_sequence": "Press a whole sequence of keys in one call. Tokens separated by spaces or commas; '*N' repeats a token; '+' makes a combo. Example: 'BACKSPACE*10 ctrl+a ENTER'. Ctrl+A/C/V/X act on the focused text field. To replace a text field's content, gui/setText is simpler.",
   "pendulum.mcp.tool.key_sequence.param.keys": "The keys, e.g. 'TAB*3 SPACE' or 'ESC E'.",
-  "pendulum.mcp.tool.key_sequence.param.delay": "Optional pause between presses in milliseconds (0-1000, default 20)."
+  "pendulum.mcp.tool.key_sequence.param.delay": "Optional pause between presses in milliseconds (0-1000, default 20).",
+  "pendulum.mcp.tool.hold_key": "Hold a key down, or let it go. Held keys count as pressed everywhere Minecraft checks the keyboard: Shift/Ctrl/Alt (Shift+click in inventories, 'hold Shift' tooltips, Ctrl/Shift/Alt keybinds) and F3 combos. Example: hold LSHIFT, click a slot, release LSHIFT. Release everything with key 'all'. Only the game sees these keys; the real keyboard is not touched.",
+  "pendulum.mcp.tool.hold_key.param.key": "Key name: SHIFT, CTRL, ALT, RSHIFT, F3, K, SPACE, ... or 'all' (with state 'up') to release every held key.",
+  "pendulum.mcp.tool.hold_key.param.state": "'down' to hold the key, 'up' to release it.",
+  "pendulum.mcp.tool.hold_key.param.seconds": "Optional, with 'down': hold this many seconds (max 60), then release."
 }

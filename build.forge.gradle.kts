@@ -19,7 +19,8 @@ repositories {
 }
 
 dependencies {
-//    annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
+    // Mixin processor: writes the refmap for pendulum.input.mixins.json (SRG names in the jar).
+    annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
 //    modImplementation("io.github.llamalad7:mixinextras-common:0.2.0")?.let { annotationProcessor(it) }
 //    modImplementation("io.github.llamalad7:mixinextras-forge:0.2.0")?.let { jarJar(it) }
 
@@ -60,14 +61,21 @@ legacyForge {
     sourceSets["main"].resources.srcDir("src/main/generated")
 }
 
-//mixin {
-//    add(sourceSets.main.get(), "${property("mod.id")}-refmap.json")
-//    config("${property("mod.id")}.mixins.json")
-//}
+// Forge only loads the input mixins (virtual held keys). The main pendulum.mixins.json stays
+// Fabric/NeoForge only: its MinecraftMixin needs MixinExtras.
+mixin {
+    add(sourceSets.main.get(), "${property("mod.id")}.refmap.json")
+    config("${property("mod.id")}.input.mixins.json")
+}
 
 tasks {
     processResources {
-        exclude("**/fabric.mod.json", "**/neoforge.mods.toml", "**/*.accesswidener")
+        exclude("**/fabric.mod.json", "**/neoforge.mods.toml", "**/*.accesswidener", "pendulum.mixins.json")
+        // Point the input mixin config at the refmap the annotation processor writes.
+        filesMatching("${project.property("mod.id")}.input.mixins.json") {
+            filter { line -> line.replace("\"package\":", "\"refmap\": \"${project.property("mod.id")}.refmap.json\",
+  \"package\":") }
+        }
     }
 
     named("createMinecraftArtifacts") {
@@ -82,7 +90,7 @@ tasks {
     }
 
     jar {
-//        manifest.attributes["MixinConfigs"] = "${project.property("mod.id")}.mixins.json"
+        manifest.attributes["MixinConfigs"] = "${project.property("mod.id")}.input.mixins.json"
         finalizedBy("reobfJar")
     }
 }

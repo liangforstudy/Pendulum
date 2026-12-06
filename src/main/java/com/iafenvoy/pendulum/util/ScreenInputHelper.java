@@ -88,7 +88,7 @@ public final class ScreenInputHelper {
         if (handle == 0) return;
         try {
             Method m = findMethod(mc.mouseHandler.getClass(), ON_PRESS, long.class, int.class, int.class, int.class);
-            if (m != null) m.invoke(mc.mouseHandler, handle, button, action, 0);
+            if (m != null) m.invoke(mc.mouseHandler, handle, button, action, VirtualKeys.modifiers());
             else LOGGER.warn("[Pendulum] MouseHandler.onPress not found");
         } catch (Exception e) {
             LOGGER.warn("[Pendulum] Mouse button injection failed", e);
@@ -215,6 +215,7 @@ public final class ScreenInputHelper {
     }
 
     private static void injectKeyNow(String keyName, int glfwKey, int action) {
+        VirtualKeys.update(glfwKey, action);
         Minecraft mc = Minecraft.getInstance();
         long handle = mc.getWindow().getWindow();
 
@@ -226,7 +227,7 @@ public final class ScreenInputHelper {
                     Method m = findKeyPressMethod(kb.getClass());
                     if (m != null) {
                         m.setAccessible(true);
-                        m.invoke(kb, handle, glfwKey, 0, action, 0);
+                        m.invoke(kb, handle, glfwKey, 0, action, VirtualKeys.modifiers());
                         return;
                     }
                 }
@@ -275,6 +276,18 @@ public final class ScreenInputHelper {
         };
     }
 
+    /** GLFW key code for a key name (e.g. "LSHIFT", "ctrl", "F3", "K"), or -1 if unknown. */
+    public static int keyCode(String keyName) {
+        return parseKeyName(keyName);
+    }
+
+    /** Releases every key Pendulum is holding; returns how many were held. */
+    public static int releaseAllKeys() {
+        java.util.Set<Integer> held = VirtualKeys.held();
+        for (int k : held) onGameThread(() -> injectKeyNow(String.valueOf(k), k, 0));
+        return held.size();
+    }
+
     /**
      * Press and release a key.
      */
@@ -306,7 +319,7 @@ public final class ScreenInputHelper {
             if (handle == 0) return;
             try {
                 Method m = findCharTypedMethod(mc.keyboardHandler.getClass());
-                if (m != null) m.invoke(mc.keyboardHandler, handle, (int) c, 0);
+                if (m != null) m.invoke(mc.keyboardHandler, handle, (int) c, VirtualKeys.modifiers());
             } catch (Exception e) {
                 LOGGER.debug("[Pendulum] char injection failed for {}", c, e);
             }
@@ -315,6 +328,7 @@ public final class ScreenInputHelper {
 
     private static void injectKeyRaw(int glfwKey, int action) {
         onGameThreadLater(() -> {
+            VirtualKeys.update(glfwKey, action);
             Minecraft mc = Minecraft.getInstance();
             long handle = mc.getWindow().getWindow();
             if (handle != 0) {
@@ -324,7 +338,7 @@ public final class ScreenInputHelper {
                         Method m = findKeyPressMethod(kb.getClass());
                         if (m != null) {
                             m.setAccessible(true);
-                            m.invoke(kb, handle, glfwKey, 0, action, 0);
+                            m.invoke(kb, handle, glfwKey, 0, action, VirtualKeys.modifiers());
                         }
                     }
                 } catch (Exception e) {
@@ -419,20 +433,37 @@ public final class ScreenInputHelper {
                 return 269;
             case "SPACE":
                 return 32;
+            case "SHIFT":
+            case "LSHIFT":
             case "LEFT_SHIFT":
                 return 340;
+            case "CTRL":
+            case "CONTROL":
+            case "LCTRL":
             case "LEFT_CONTROL":
             case "LEFT_CTRL":
                 return 341;
+            case "ALT":
+            case "LALT":
             case "LEFT_ALT":
                 return 342;
+            case "SUPER":
+            case "WIN":
+            case "CMD":
+            case "LEFT_SUPER":
+                return 343;
+            case "RSHIFT":
             case "RIGHT_SHIFT":
                 return 344;
+            case "RCTRL":
             case "RIGHT_CONTROL":
             case "RIGHT_CTRL":
                 return 345;
+            case "RALT":
             case "RIGHT_ALT":
                 return 346;
+            case "RIGHT_SUPER":
+                return 347;
             case "F1":
                 return 290;
             case "F2":

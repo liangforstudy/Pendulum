@@ -57,5 +57,9 @@
   "pendulum.mcp.tool.press_key.param.times": "可选：在一次调用中连续按该键的次数（1-200）。",
   "pendulum.mcp.tool.key_sequence": "一次调用按下一整串按键。按键之间用空格或逗号分隔；'*N' 表示重复；'+' 表示组合键。例如：'BACKSPACE*10 ctrl+a ENTER'。Ctrl+A/C/V/X 作用于当前聚焦的文本框。要替换文本框内容，用 gui/setText 更简单。",
   "pendulum.mcp.tool.key_sequence.param.keys": "按键序列，例如 'TAB*3 SPACE' 或 'ESC E'。",
-  "pendulum.mcp.tool.key_sequence.param.delay": "可选：每次按键之间的间隔（毫秒，0-1000，默认 20）。"
+  "pendulum.mcp.tool.key_sequence.param.delay": "可选：每次按键之间的间隔（毫秒，0-1000，默认 20）。",
+  "pendulum.mcp.tool.hold_key": "按住一个按键，或松开它。被按住的按键在 Minecraft 检查键盘的所有地方都算作按下：Shift/Ctrl/Alt（物品栏中的 Shift+点击、“按住 Shift”提示、带 Ctrl/Shift/Alt 的按键绑定）以及 F3 组合键。例如：按住 LSHIFT，点击一个格子，再松开 LSHIFT。用按键 'all' 松开全部按键。只有游戏能看到这些按键，不会影响真实键盘。",
+  "pendulum.mcp.tool.hold_key.param.key": "按键名称：SHIFT、CTRL、ALT、RSHIFT、F3、K、SPACE 等，或 'all'（配合 state 'up'）松开所有按住的按键。",
+  "pendulum.mcp.tool.hold_key.param.state": "'down' 表示按住，'up' 表示松开。",
+  "pendulum.mcp.tool.hold_key.param.seconds": "可选，配合 'down' 使用：按住指定秒数（最多 60）后松开。"
 }
