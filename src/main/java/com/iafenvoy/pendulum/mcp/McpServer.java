@@ -259,6 +259,12 @@ public final class McpServer {
                         jsonProperty("x", "integer", I18n.get("pendulum.mcp.tool.hover.param.x")),
                         jsonProperty("y", "integer", I18n.get("pendulum.mcp.tool.hover.param.y")))));
 
+        tools.add(makeTool("gui/setText",
+                I18n.get("pendulum.mcp.tool.set_text"),
+                jsonSchema("object",
+                        jsonProperty("text", "string", I18n.get("pendulum.mcp.tool.set_text.param.text")),
+                        jsonProperty("index", "integer", I18n.get("pendulum.mcp.tool.set_text.param.index"), false))));
+
         tools.add(makeTool("gui/enumerateWidgets",
                 I18n.get("pendulum.mcp.tool.enumerate_widgets"),
                 jsonSchema("object", jsonProperty("_", "string", I18n.get("pendulum.mcp.tool.no_params")))));
@@ -271,7 +277,14 @@ public final class McpServer {
                 I18n.get("pendulum.mcp.tool.press_key"),
                 jsonSchema("object",
                         jsonProperty("key", "string", I18n.get("pendulum.mcp.tool.press_key.param.key")),
-                        jsonProperty("holdSeconds", "number", I18n.get("pendulum.mcp.tool.press_key.param.hold"), false))));
+                        jsonProperty("holdSeconds", "number", I18n.get("pendulum.mcp.tool.press_key.param.hold"), false),
+                        jsonProperty("times", "integer", I18n.get("pendulum.mcp.tool.press_key.param.times"), false))));
+
+        tools.add(makeTool("simulate/keySequence",
+                I18n.get("pendulum.mcp.tool.key_sequence"),
+                jsonSchema("object",
+                        jsonProperty("keys", "string", I18n.get("pendulum.mcp.tool.key_sequence.param.keys")),
+                        jsonProperty("delayMs", "integer", I18n.get("pendulum.mcp.tool.key_sequence.param.delay"), false))));
 
         tools.add(makeTool("simulate/typeText",
                 I18n.get("pendulum.mcp.tool.type_text"),
@@ -466,6 +479,12 @@ public final class McpServer {
                     content.add(textContent(ScriptEngine.submitToGameThread(() -> describeHover(x, y))));
                     break;
                 }
+                case "gui/setText": {
+                    String text = arguments.has("text") ? arguments.get("text").getAsString() : "";
+                    int index = arguments.has("index") ? arguments.get("index").getAsInt() : -1;
+                    content.add(textContent(ScriptEngine.submitToGameThread(() -> setTextFieldValue(text, index))));
+                    break;
+                }
                 case "gui/enumerateWidgets": {
                     String json = ScriptEngine.submitToGameThread(McpServer::enumerateAllWidgetsJson);
                     content.add(textContent(json != null ? json : "No GUI open."));
@@ -482,7 +501,8 @@ public final class McpServer {
                     if (key.isEmpty()) {
                         content.add(textContent("Error: 'key' is required."));
                     } else {
-                        ScreenInputHelper.pressKey(key, hold);
+                        int times = arguments.has("times") ? Math.max(1, Math.min(200, arguments.get("times").getAsInt())) : 1;
+                        for (int n = 0; n < times; n++) ScreenInputHelper.pressKey(key, hold);
                         content.add(textContent("Pressed " + key + (hold > 0 ? " for " + hold + "s" : "")));
                     }
                     break;
@@ -519,12 +539,54 @@ public final class McpServer {
                     content.add(textContent("Scrolled " + clicks));
                     break;
                 }
+                case "simulate/keySequence": {
+                    String keys = arguments.has("keys") ? arguments.get("keys").getAsString().trim() : "";
+                    int delay = arguments.has("delayMs") ? Math.max(0, Math.min(1000, arguments.get("delayMs").getAsInt())) : 20;
+                    if (keys.isEmpty()) {
+                        content.add(textContent("Error: 'keys' is required."));
+                        break;
+                    }
+                    int pressed = 0;
+                    StringBuilder log = new StringBuilder();
+                    for (String token : keys.split("[\\s,]+")) {
+                        if (token.isEmpty()) continue;
+                        int times = 1;
+                        int star = token.lastIndexOf('*');
+                        if (star > 0) {
+                            try { times = Math.max(1, Math.min(200, Integer.parseInt(token.substring(star + 1)))); }
+                            catch (NumberFormatException e) { content.add(textContent("Error: bad repeat in '" + token + "'")); break; }
+                            token = token.substring(0, star);
+                        }
+                        String[] combo = token.split("\\+");
+                        for (int n = 0; n < times; n++) {
+                            if (combo.length > 1) {
+                                String edited = ScriptEngine.submitToGameThread(() -> textFieldShortcut(combo));
+                                if (edited == null) {
+                                    for (String k : combo) ScreenInputHelper.injectKey(k.trim(), 1);
+                                    for (int i = combo.length - 1; i >= 0; i--) ScreenInputHelper.injectKey(combo[i].trim(), 0);
+                                }
+                            } else {
+                                ScreenInputHelper.pressKey(token, 0f);
+                            }
+                            pressed++;
+                            if (delay > 0) try { Thread.sleep(delay); } catch (InterruptedException ignored) {}
+                        }
+                        log.append(token).append(times > 1 ? "*" + times : "").append(' ');
+                    }
+                    content.add(textContent("{\"pressed\":" + pressed + ",\"sequence\":\"" + log.toString().trim() + "\"}"));
+                    break;
+                }
                 case "simulate/hotkey": {
                     String keys = arguments.has("keys") ? arguments.get("keys").getAsString() : "";
                     if (keys.isEmpty()) {
                         content.add(textContent("Error: 'keys' is required."));
                     } else {
                         String[] parts = keys.split(",");
+                        String edited = ScriptEngine.submitToGameThread(() -> textFieldShortcut(parts));
+                        if (edited != null) {
+                            content.add(textContent(edited));
+                            break;
+                        }
                         for (String k : parts) ScreenInputHelper.injectKey(k.trim(), 1);
                         try { Thread.sleep(50); } catch (InterruptedException ignored) {}
                         for (int i = parts.length - 1; i >= 0; i--) ScreenInputHelper.injectKey(parts[i].trim(), 0);
@@ -891,6 +953,90 @@ public final class McpServer {
         }
 
         return obj;
+    }
+
+    /** All text fields on the current screen, in widget order (nested ones included). */
+    private static void collectTextFields(java.util.List<?> children, java.util.List<Object> out) {
+        for (Object child : children) {
+            if (child instanceof net.minecraft.client.gui.components.EditBox
+                    || child instanceof net.minecraft.client.gui.components.MultiLineEditBox) out.add(child);
+            java.util.List<?> sub = com.iafenvoy.pendulum.api.GuiAPI.tryGetChildren(child);
+            if (sub != null) collectTextFields(sub, out);
+        }
+    }
+
+    private static Object focusedTextField() {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen == null) return null;
+        java.util.List<Object> fields = new java.util.ArrayList<>();
+        collectTextFields(mc.screen.children(), fields);
+        for (Object f : fields) if (((AbstractWidget) f).isFocused()) return f;
+        return null;
+    }
+
+    /**
+     * Replace a text field's whole content in one call: the focused field, or the index-th field
+     * on the screen (0-based) when index >= 0, or the only field if there is just one.
+     */
+    private static String setTextFieldValue(String text, int index) {
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.screen == null) return "{\"error\":\"no screen open\"}";
+        java.util.List<Object> fields = new java.util.ArrayList<>();
+        collectTextFields(mc.screen.children(), fields);
+        Object target = null;
+        if (index >= 0) target = index < fields.size() ? fields.get(index) : null;
+        else {
+            target = focusedTextField();
+            if (target == null && fields.size() == 1) target = fields.get(0);
+        }
+        if (target == null)
+            return "{\"error\":\"no text field selected: " + fields.size() + " on screen; click one first or pass index\"}";
+        String value;
+        if (target instanceof net.minecraft.client.gui.components.EditBox eb) {
+            eb.setValue(text);
+            value = eb.getValue();
+        } else {
+            net.minecraft.client.gui.components.MultiLineEditBox mb = (net.minecraft.client.gui.components.MultiLineEditBox) target;
+            mb.setValue(text);
+            value = mb.getValue();
+        }
+        JsonObject o = new JsonObject();
+        o.addProperty("set", true);
+        o.addProperty("index", fields.indexOf(target));
+        o.addProperty("value", value);
+        if (!value.equals(text)) o.addProperty("note", "the field shortened or filtered the text (length limit or allowed characters)");
+        return GSON.toJson(o);
+    }
+
+    /**
+     * Minecraft reads Ctrl from the physical key state (glfwGetKey), which injected key events
+     * cannot change, so ctrl+a/c/v/x would arrive as plain letters. With a text field focused,
+     * perform those shortcuts directly. Returns null when not applicable.
+     */
+    private static String textFieldShortcut(String[] parts) {
+        if (parts.length != 2) return null;
+        String mod = parts[0].trim().toLowerCase(), key = parts[1].trim().toLowerCase();
+        if (!(mod.equals("ctrl") || mod.equals("control") || mod.equals("left_control") || mod.equals("left_ctrl"))) return null;
+        if (!(key.equals("a") || key.equals("c") || key.equals("v") || key.equals("x"))) return null;
+        if (!(focusedTextField() instanceof net.minecraft.client.gui.components.EditBox eb)) return null;
+        var kb = Minecraft.getInstance().keyboardHandler;
+        switch (key) {
+            case "a" -> {
+                //? if >=1.20.2 {
+                /*eb.moveCursorToEnd(false);
+                *///?} else {
+                eb.moveCursorToEnd();
+                //?}
+                eb.setHighlightPos(0);
+            }
+            case "c" -> kb.setClipboard(eb.getHighlighted());
+            case "x" -> {
+                kb.setClipboard(eb.getHighlighted());
+                eb.insertText("");
+            }
+            case "v" -> eb.insertText(kb.getClipboard());
+        }
+        return "{\"hotkey\":\"ctrl+" + key + "\",\"textField\":true,\"value\":\"" + eb.getValue().replace("\\", "\\\\").replace("\"", "\\\"") + "\"}";
     }
 
     /**

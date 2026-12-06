@@ -50,5 +50,12 @@
   "pendulum.mcp.tool.scroll.param.x": "Optional X in GUI coordinates to scroll at.",
   "pendulum.mcp.tool.scroll.param.y": "Optional Y in GUI coordinates to scroll at.",
   "pendulum.mcp.tool.window_raise": "Bring the game window in front of other windows now, without taking focus (the user's mouse and keyboard stay with their window; the next window they click goes in front again). Only call this when the user asks to see the game. Optional 'auto' sets whether this also happens when loading finishes.",
-  "pendulum.mcp.tool.window_raise.param.auto": "true to also raise automatically when loading finishes, false to stop. Saved to the config."
+  "pendulum.mcp.tool.window_raise.param.auto": "true to also raise automatically when loading finishes, false to stop. Saved to the config.",
+  "pendulum.mcp.tool.set_text": "Replace a text field's whole content in one call (no key presses): the focused field, or the field at 'index'. Use instead of pressing Backspace repeatedly.",
+  "pendulum.mcp.tool.set_text.param.text": "The new text.",
+  "pendulum.mcp.tool.set_text.param.index": "Optional: which text field on the screen (0 = first). Default: the focused one, or the only one.",
+  "pendulum.mcp.tool.press_key.param.times": "Optional: press the key this many times (1-200) in one call.",
+  "pendulum.mcp.tool.key_sequence": "Press a whole sequence of keys in one call. Tokens separated by spaces or commas; '*N' repeats a token; '+' makes a combo. Example: 'BACKSPACE*10 ctrl+a ENTER'. Ctrl+A/C/V/X act on the focused text field. To replace a text field's content, gui/setText is simpler.",
+  "pendulum.mcp.tool.key_sequence.param.keys": "The keys, e.g. 'TAB*3 SPACE' or 'ESC E'.",
+  "pendulum.mcp.tool.key_sequence.param.delay": "Optional pause between presses in milliseconds (0-1000, default 20)."
 }

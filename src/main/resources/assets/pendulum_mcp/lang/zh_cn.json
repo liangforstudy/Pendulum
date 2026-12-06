@@ -50,5 +50,12 @@
   "pendulum.mcp.tool.scroll.param.x": "可选，滚动位置的 GUI 坐标 X。",
   "pendulum.mcp.tool.scroll.param.y": "可选，滚动位置的 GUI 坐标 Y。",
   "pendulum.mcp.tool.window_raise": "立即将游戏窗口移到其他窗口前方，但不获取焦点（用户的鼠标和键盘仍停留在其当前窗口；用户点击其他窗口后，那个窗口会重新回到前方）。仅在用户要求查看游戏时调用。可选参数 auto 设置加载完成时是否也自动执行。",
-  "pendulum.mcp.tool.window_raise.param.auto": "true 表示加载完成时也自动移到前方，false 表示停止。保存到配置文件。"
+  "pendulum.mcp.tool.window_raise.param.auto": "true 表示加载完成时也自动移到前方，false 表示停止。保存到配置文件。",
+  "pendulum.mcp.tool.set_text": "一次性替换文本框的全部内容（不模拟按键）：当前聚焦的文本框，或 index 指定的文本框。用于代替反复按退格键。",
+  "pendulum.mcp.tool.set_text.param.text": "新的文本。",
+  "pendulum.mcp.tool.set_text.param.index": "可选：界面上第几个文本框（0 为第一个）。默认：当前聚焦的文本框，或唯一的文本框。",
+  "pendulum.mcp.tool.press_key.param.times": "可选：在一次调用中连续按该键的次数（1-200）。",
+  "pendulum.mcp.tool.key_sequence": "一次调用按下一整串按键。按键之间用空格或逗号分隔；'*N' 表示重复；'+' 表示组合键。例如：'BACKSPACE*10 ctrl+a ENTER'。Ctrl+A/C/V/X 作用于当前聚焦的文本框。要替换文本框内容，用 gui/setText 更简单。",
+  "pendulum.mcp.tool.key_sequence.param.keys": "按键序列，例如 'TAB*3 SPACE' 或 'ESC E'。",
+  "pendulum.mcp.tool.key_sequence.param.delay": "可选：每次按键之间的间隔（毫秒，0-1000，默认 20）。"
 }
