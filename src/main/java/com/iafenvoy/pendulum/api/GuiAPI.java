@@ -444,32 +444,7 @@ public final class GuiAPI {
     }
 
     private static String selectListItemRecursive(java.util.List<?> children, String target) {
-        for (Object child : children) {
-            String cn = child.getClass().getSimpleName().toLowerCase();
-            if (cn.contains("list") || cn.contains("selectionlist") || cn.contains("entrylist") || cn.contains("choices")) {
-                java.util.List<?> entries = tryGetChildren(child);
-                if (entries != null) {
-                    for (Object entry : entries) {
-                        if (entry instanceof AbstractWidget ew) {
-                            Component msg = ew.getMessage();
-                            String entryText = msg.getString();
-                            if (entryText.toLowerCase().contains(target)) {
-                                int cx = ew.getX() + ew.getWidth() / 2;
-                                int cy = ew.getY() + ew.getHeight() / 2;
-                                new Thread(() -> ScreenInputHelper.clickAt(cx, cy, 0)).start();
-                                return "{\"selected\":true,\"text\":\"" + entryText.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"x\":" + cx + ",\"y\":" + cy + "}";
-                            }
-                        }
-                    }
-                }
-            }
-            java.util.List<?> sub = tryGetChildren(child);
-            if (sub != null) {
-                String result = selectListItemRecursive(sub, target);
-                if (result.contains("\"selected\":true")) return result;
-            }
-        }
-        return "{\"error\":\"list item not found: " + target + "\"}";
+        return com.iafenvoy.pendulum.util.ListEntries.selectByText(children, target);
     }
 
     // ==================== Utility (shared with MinecraftAPI) ====================

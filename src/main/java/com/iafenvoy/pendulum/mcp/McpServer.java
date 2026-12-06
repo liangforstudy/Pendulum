@@ -985,6 +985,41 @@ public final class McpServer {
             obj.addProperty("focused", w.isFocused());
         }
 
+        if (widget instanceof net.minecraft.client.gui.components.AbstractSelectionList<?> sel) {
+            // Rows are not widgets: report their text and where they are drawn, plus any buttons
+            // inside a row (Key Binds: the key button and Reset). Positions are GUI coordinates;
+            // only rows with "visible": true can be clicked, scroll (or selectListItem) first.
+            var area = sel.getRectangle();
+            obj.addProperty("x", area.left());
+            obj.addProperty("y", area.top());
+            obj.addProperty("width", area.width());
+            obj.addProperty("height", area.height());
+            JsonArray rows = new JsonArray();
+            java.util.List<?> entries = sel.children();
+            int left = sel.getRowLeft(), width = sel.getRowWidth();
+            int h = com.iafenvoy.pendulum.util.ListEntries.itemHeight(sel);
+            for (int i = 0; i < entries.size(); i++) {
+                Object entry = entries.get(i);
+                JsonObject row = new JsonObject();
+                row.addProperty("index", i);
+                row.addProperty("text", com.iafenvoy.pendulum.util.ListEntries.text(entry));
+                row.addProperty("x", left);
+                row.addProperty("y", com.iafenvoy.pendulum.util.ListEntries.rowTop(sel, i));
+                row.addProperty("width", width);
+                row.addProperty("height", h);
+                boolean vis = com.iafenvoy.pendulum.util.ListEntries.visible(sel, i);
+                row.addProperty("visible", vis);
+                if (vis && entry instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+                    JsonArray inner = new JsonArray();
+                    for (Object w : c.children()) inner.add(buildWidgetJson(w, false));
+                    if (!inner.isEmpty()) row.add("widgets", inner);
+                }
+                rows.add(row);
+            }
+            obj.add("rows", rows);
+            return obj;
+        }
+
         if (recurse) {
             java.util.List<?> list = com.iafenvoy.pendulum.api.GuiAPI.tryGetChildren(widget);
             if (list != null) {
@@ -1247,37 +1282,7 @@ public final class McpServer {
     }
 
     private static String selectListItemRecursive(java.util.List<?> children, String target) {
-        for (Object child : children) {
-            Class<?> clazz = child.getClass();
-            String cn = clazz.getSimpleName().toLowerCase();
-
-            // Check if this is a list-like widget
-            if (cn.contains("list") || cn.contains("selectionlist") || cn.contains("entrylist") || cn.contains("choices")) {
-                java.util.List<?> entries = com.iafenvoy.pendulum.api.GuiAPI.tryGetChildren(child);
-                if (entries != null) {
-                    for (Object entry : entries) {
-                        if (entry instanceof AbstractWidget ew) {
-                            net.minecraft.network.chat.Component msg = ew.getMessage();
-                            String entryText = msg.getString();
-                            if (entryText.toLowerCase().contains(target)) {
-                                int cx = ew.getX() + ew.getWidth() / 2;
-                                int cy = ew.getY() + ew.getHeight() / 2;
-                                new Thread(() -> ScreenInputHelper.clickAt(cx, cy, 0)).start();
-                                return "{\"selected\":true,\"text\":\"" + entryText.replace("\\", "\\\\").replace("\"", "\\\"") + "\",\"x\":" + cx + ",\"y\":" + cy + "}";
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Recurse into children
-            java.util.List<?> sub = com.iafenvoy.pendulum.api.GuiAPI.tryGetChildren(child);
-            if (sub != null) {
-                String result = selectListItemRecursive(sub, target);
-                if (result.contains("\"selected\":true")) return result;
-            }
-        }
-        return "{\"error\":\"list item not found: " + target + "\"}";
+        return com.iafenvoy.pendulum.util.ListEntries.selectByText(children, target);
     }
 
     private static String getGuiElementsJson() {
