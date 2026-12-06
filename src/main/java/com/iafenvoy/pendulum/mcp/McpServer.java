@@ -565,6 +565,10 @@ public final class McpServer {
                                     for (String k : combo) ScreenInputHelper.injectKey(k.trim(), 1);
                                     for (int i = combo.length - 1; i >= 0; i--) ScreenInputHelper.injectKey(combo[i].trim(), 0);
                                 }
+                            } else if (token.length() == 1) {
+                                // A single character: type it, so text fields receive it (keyPress alone
+                                // never inserts text); screens that react to the key still get the key event.
+                                ScreenInputHelper.typeText(token);
                             } else {
                                 ScreenInputHelper.pressKey(token, 0f);
                             }
