@@ -271,11 +271,20 @@ public final class McpServer {
 
         tools.add(makeTool("gui/enumerateWidgets",
                 I18n.get("pendulum.mcp.tool.enumerate_widgets"),
-                jsonSchema("object", jsonProperty("_", "string", I18n.get("pendulum.mcp.tool.no_params")))));
+                jsonSchema("object",
+                        jsonProperty("filter", "string", I18n.get("pendulum.mcp.tool.enumerate_widgets.param.filter"), false),
+                        jsonProperty("visibleOnly", "boolean", I18n.get("pendulum.mcp.tool.enumerate_widgets.param.visible_only"), false))));
 
         tools.add(makeTool("gui/guiElements",
                 I18n.get("pendulum.mcp.tool.gui_elements"),
                 jsonSchema("object", jsonProperty("_", "string", I18n.get("pendulum.mcp.tool.no_params")))));
+
+        tools.add(makeTool("gui/clickInRow",
+                I18n.get("pendulum.mcp.tool.click_in_row"),
+                jsonSchema("object",
+                        jsonProperty("row", "string", I18n.get("pendulum.mcp.tool.click_in_row.param.row")),
+                        jsonProperty("button", "string", I18n.get("pendulum.mcp.tool.click_in_row.param.button")),
+                        jsonProperty("mouse", "string", I18n.get("pendulum.mcp.tool.click_in_row.param.mouse"), false))));
 
         tools.add(makeTool("simulate/pressKey",
                 I18n.get("pendulum.mcp.tool.press_key"),
@@ -497,8 +506,31 @@ public final class McpServer {
                     break;
                 }
                 case "gui/enumerateWidgets": {
-                    String json = ScriptEngine.submitToGameThread(McpServer::enumerateAllWidgetsJson);
+                    String filter = arguments.has("filter") ? arguments.get("filter").getAsString() : null;
+                    boolean visibleOnly = arguments.has("visibleOnly") && arguments.get("visibleOnly").getAsBoolean();
+                    String json = ScriptEngine.submitToGameThread(() -> enumerateAllWidgetsJson(filter, visibleOnly));
                     content.add(textContent(json != null ? json : "No GUI open."));
+                    break;
+                }
+                case "gui/clickInRow": {
+                    String row = arguments.has("row") ? arguments.get("row").getAsString() : "";
+                    String button = arguments.has("button") ? arguments.get("button").getAsString() : "";
+                    if (row.isEmpty() || button.isEmpty()) {
+                        content.add(textContent("Error: 'row' and 'button' are required."));
+                    } else {
+                        String btn = arguments.has("mouse") ? arguments.get("mouse").getAsString() : "left";
+                        int mouseButton = btn.equals("right") ? 1 : btn.equals("middle") ? 2 : 0;
+                        PreparedClick prep = ScriptEngine.submitToGameThread(() -> prepareClickInRow(row, button));
+                        if (prep.error != null) {
+                            content.add(textContent(prep.error));
+                        } else {
+                            // Row widget positions only update when the list renders after scrolling
+                            // (off-screen rows sit at stale 0,0), so click on a later submit.
+                            try { Thread.sleep(120); } catch (InterruptedException ignored) {}
+                            String res = ScriptEngine.submitToGameThread(() -> clickPrepared(prep, mouseButton));
+                            content.add(textContent(res));
+                        }
+                    }
                     break;
                 }
                 case "gui/guiElements": {
@@ -955,13 +987,15 @@ public final class McpServer {
     /**
      * Recursively enumerate all GUI widgets as JSON.
      */
-    private static String enumerateAllWidgetsJson() {
+    private static String enumerateAllWidgetsJson(String filter, boolean visibleOnly) {
         try {
             Minecraft mc = Minecraft.getInstance();
             if (mc.screen == null) return "[]";
+            String needle = filter == null || filter.isBlank() ? null : filter.toLowerCase();
             JsonArray arr = new JsonArray();
             for (var child : mc.screen.children()) {
-                arr.add(buildWidgetJson(child, true));
+                JsonObject built = buildWidgetJson(child, true, needle, visibleOnly);
+                if (built != null) arr.add(built);
             }
             return GSON.toJson(arr);
         } catch (Exception e) {
@@ -970,17 +1004,21 @@ public final class McpServer {
         }
     }
 
-    private static JsonObject buildWidgetJson(Object widget, boolean recurse) {
+    private static JsonObject buildWidgetJson(Object widget, boolean recurse, String needle, boolean visibleOnly) {
         JsonObject obj = new JsonObject();
         obj.addProperty("type", widget.getClass().getSimpleName());
+        String widgetText = "";
 
         if (widget instanceof AbstractWidget w) {
             obj.addProperty("x", w.getX());
             obj.addProperty("y", w.getY());
             obj.addProperty("width", w.getWidth());
             obj.addProperty("height", w.getHeight());
+            obj.addProperty("centerX", w.getX() + w.getWidth() / 2);
+            obj.addProperty("centerY", w.getY() + w.getHeight() / 2);
             net.minecraft.network.chat.Component msg = w.getMessage();
-            obj.addProperty("text", msg.getString());
+            widgetText = msg.getString();
+            obj.addProperty("text", widgetText);
             obj.addProperty("active", w.active);
             obj.addProperty("focused", w.isFocused());
         }
@@ -994,43 +1032,60 @@ public final class McpServer {
             obj.addProperty("y", area.top());
             obj.addProperty("width", area.width());
             obj.addProperty("height", area.height());
+            obj.addProperty("centerX", area.left() + area.width() / 2);
+            obj.addProperty("centerY", area.top() + area.height() / 2);
             JsonArray rows = new JsonArray();
             java.util.List<?> entries = sel.children();
             int left = sel.getRowLeft(), width = sel.getRowWidth();
             int h = com.iafenvoy.pendulum.util.ListEntries.itemHeight(sel);
             for (int i = 0; i < entries.size(); i++) {
                 Object entry = entries.get(i);
+                boolean vis = com.iafenvoy.pendulum.util.ListEntries.visible(sel, i);
+                if (visibleOnly && !vis) continue;
+                String rowText = com.iafenvoy.pendulum.util.ListEntries.text(entry);
+                if (needle != null && !rowText.toLowerCase().contains(needle)) continue;
+                int rowTop = com.iafenvoy.pendulum.util.ListEntries.rowTop(sel, i);
                 JsonObject row = new JsonObject();
                 row.addProperty("index", i);
-                row.addProperty("text", com.iafenvoy.pendulum.util.ListEntries.text(entry));
+                row.addProperty("text", rowText);
                 row.addProperty("x", left);
-                row.addProperty("y", com.iafenvoy.pendulum.util.ListEntries.rowTop(sel, i));
+                row.addProperty("y", rowTop);
                 row.addProperty("width", width);
                 row.addProperty("height", h);
-                boolean vis = com.iafenvoy.pendulum.util.ListEntries.visible(sel, i);
+                row.addProperty("centerX", left + width / 2);
+                row.addProperty("centerY", rowTop + h / 2);
                 row.addProperty("visible", vis);
                 if (vis && entry instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+                    // The buttons belong to the kept row, so they are not filtered themselves.
                     JsonArray inner = new JsonArray();
-                    for (Object w : c.children()) inner.add(buildWidgetJson(w, false));
+                    for (Object w : c.children()) {
+                        JsonObject innerObj = buildWidgetJson(w, false, null, visibleOnly);
+                        if (innerObj != null) inner.add(innerObj);
+                    }
                     if (!inner.isEmpty()) row.add("widgets", inner);
                 }
                 rows.add(row);
             }
             obj.add("rows", rows);
+            if (needle != null && rows.isEmpty()) return null;
             return obj;
         }
 
+        boolean hasKeptChildren = false;
         if (recurse) {
             java.util.List<?> list = com.iafenvoy.pendulum.api.GuiAPI.tryGetChildren(widget);
             if (list != null) {
                 JsonArray childArr = new JsonArray();
                 for (Object child : list) {
-                    childArr.add(buildWidgetJson(child, true));
+                    JsonObject built = buildWidgetJson(child, true, needle, visibleOnly);
+                    if (built != null) childArr.add(built);
                 }
-                if (!childArr.isEmpty()) obj.add("children", childArr);
+                hasKeptChildren = !childArr.isEmpty();
+                if (hasKeptChildren) obj.add("children", childArr);
             }
         }
 
+        if (needle != null && !hasKeptChildren && !widgetText.toLowerCase().contains(needle)) return null;
         return obj;
     }
 
@@ -1216,6 +1271,114 @@ public final class McpServer {
             if (sub != null) {
                 Object found = findWidgetByText(sub, target);
                 if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    private static final class RowHit {
+        private final net.minecraft.client.gui.components.AbstractSelectionList<?> list;
+        private final Object entry;
+        private final int index;
+        private final AbstractWidget button;
+        private final String row;
+        private final java.util.List<String> buttons;
+
+        private RowHit(net.minecraft.client.gui.components.AbstractSelectionList<?> list, Object entry, int index,
+                       AbstractWidget button, String row, java.util.List<String> buttons) {
+            this.list = list;
+            this.entry = entry;
+            this.index = index;
+            this.button = button;
+            this.row = row;
+            this.buttons = buttons;
+        }
+    }
+
+    private static final class PreparedClick {
+        private final RowHit hit;
+        private final String error;
+
+        private PreparedClick(RowHit hit, String error) {
+            this.hit = hit;
+            this.error = error;
+        }
+    }
+
+    /**
+     * Find a list row and the button in it, and scroll the row into view (game thread).
+     * The click itself happens in {@link #clickPrepared} after a render has positioned the
+     * row's widgets, which matters for rows that were off screen (stale positions).
+     */
+    private static PreparedClick prepareClickInRow(String rowText, String buttonText) {
+        try {
+            Minecraft mc = Minecraft.getInstance();
+            if (mc.screen == null) return new PreparedClick(null, "{\"error\":\"no screen open\"}");
+            java.util.List<String> seen = new java.util.ArrayList<>();
+            RowHit hit = findRowWithButton(mc.screen.children(), rowText.toLowerCase(), buttonText.toLowerCase(), seen);
+            if (hit == null) {
+                StringBuilder sb = new StringBuilder("{\"error\":\"row not found: " + com.iafenvoy.pendulum.util.ListEntries.esc(rowText) + "\",\"rows\":[");
+                for (int i = 0; i < Math.min(seen.size(), 40); i++) sb.append(i > 0 ? "," : "").append('"').append(com.iafenvoy.pendulum.util.ListEntries.esc(seen.get(i))).append('"');
+                return new PreparedClick(null, sb.append("]}").toString());
+            }
+            if (hit.button == null) {
+                StringBuilder sb = new StringBuilder("{\"error\":\"button not found: " + com.iafenvoy.pendulum.util.ListEntries.esc(buttonText)
+                        + " in row " + com.iafenvoy.pendulum.util.ListEntries.esc(hit.row) + "\",\"row\":\"" + com.iafenvoy.pendulum.util.ListEntries.esc(hit.row) + "\",\"buttons\":[");
+                for (int i = 0; i < hit.buttons.size(); i++) sb.append(i > 0 ? "," : "").append('"').append(com.iafenvoy.pendulum.util.ListEntries.esc(hit.buttons.get(i))).append('"');
+                return new PreparedClick(null, sb.append("]}").toString());
+            }
+            com.iafenvoy.pendulum.util.ListEntries.scrollTo(hit.list, hit.entry);
+            return new PreparedClick(hit, null);
+        } catch (Exception e) {
+            return new PreparedClick(null, "{\"error\":\"" + com.iafenvoy.pendulum.util.ListEntries.esc(e.getMessage()) + "\"}");
+        }
+    }
+
+    private static String clickPrepared(PreparedClick prep, int mouseButton) {
+        AbstractWidget w = prep.hit.button;
+        int cx = w.getX() + w.getWidth() / 2;
+        int cy = w.getY() + w.getHeight() / 2;
+        String buttonLabel = w.getMessage().getString();
+        ScreenInputHelper.clickAt(cx, cy, mouseButton);
+        return "{\"clicked\":true,\"row\":\"" + com.iafenvoy.pendulum.util.ListEntries.esc(prep.hit.row) + "\",\"button\":\"" + com.iafenvoy.pendulum.util.ListEntries.esc(buttonLabel) + "\",\"x\":" + cx + ",\"y\":" + cy + "}";
+    }
+
+    private static RowHit findRowWithButton(java.util.List<?> children, String rowLower, String buttonLower, java.util.List<String> seen) {
+        for (Object child : children) {
+            if (child instanceof net.minecraft.client.gui.components.AbstractSelectionList<?> list) {
+                java.util.List<?> entries = list.children();
+                for (int i = 0; i < entries.size(); i++) {
+                    Object entry = entries.get(i);
+                    String t = entry instanceof AbstractWidget w ? w.getMessage().getString() : com.iafenvoy.pendulum.util.ListEntries.text(entry);
+                    seen.add(t);
+                    if (!t.toLowerCase().contains(rowLower)) continue;
+                    java.util.List<AbstractWidget> candidates = new java.util.ArrayList<>();
+                    java.util.List<String> buttons = new java.util.ArrayList<>();
+                    if (entry instanceof AbstractWidget self) candidates.add(self);
+                    if (entry instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c) {
+                        for (Object o : c.children()) {
+                            if (o instanceof AbstractWidget aw) candidates.add(aw);
+                        }
+                    }
+                    AbstractWidget chosen = null;
+                    for (AbstractWidget aw : candidates) {
+                        buttons.add(aw.getMessage().getString());
+                        if (chosen == null && aw.getMessage().getString().equalsIgnoreCase(buttonLower)) chosen = aw;
+                    }
+                    if (chosen == null) {
+                        for (AbstractWidget aw : candidates) {
+                            if (aw.getMessage().getString().toLowerCase().contains(buttonLower)) {
+                                chosen = aw;
+                                break;
+                            }
+                        }
+                    }
+                    return new RowHit(list, entry, i, chosen, t, buttons);
+                }
+            }
+            if (child instanceof net.minecraft.client.gui.components.events.ContainerEventHandler c && !(child instanceof net.minecraft.client.gui.components.AbstractSelectionList)) {
+                RowHit r = findRowWithButton(c.children(), rowLower, buttonLower, seen);
+                if (r != null) return r;
             }
         }
         return null;
