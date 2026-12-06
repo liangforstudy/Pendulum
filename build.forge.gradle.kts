@@ -72,9 +72,9 @@ tasks {
     processResources {
         exclude("**/fabric.mod.json", "**/neoforge.mods.toml", "**/*.accesswidener", "pendulum.mixins.json")
         // Point the input mixin config at the refmap the annotation processor writes.
+        val refmap = "${project.property("mod.id")}.refmap.json"
         filesMatching("${project.property("mod.id")}.input.mixins.json") {
-            filter { line -> line.replace("\"package\":", "\"refmap\": \"${project.property("mod.id")}.refmap.json\",
-  \"package\":") }
+            filter { line -> line.replace("\"package\":", "\"refmap\": \"$refmap\", \"package\":") }
         }
     }
 
